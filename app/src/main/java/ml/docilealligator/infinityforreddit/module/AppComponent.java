@@ -2,6 +2,9 @@ package ml.docilealligator.infinityforreddit.module;
 
 import android.app.Application;
 
+import androidx.annotation.OptIn;
+import androidx.media3.common.util.UnstableApi;
+
 import javax.inject.Singleton;
 
 import dagger.BindsInstance;
@@ -14,6 +17,7 @@ import ml.docilealligator.infinityforreddit.activities.CommentActivity;
 import ml.docilealligator.infinityforreddit.activities.CommentFilterPreferenceActivity;
 import ml.docilealligator.infinityforreddit.activities.CommentFilterUsageListingActivity;
 import ml.docilealligator.infinityforreddit.activities.CopyMultiRedditActivity;
+import ml.docilealligator.infinityforreddit.activities.CreateModMailConversationActivity;
 import ml.docilealligator.infinityforreddit.activities.CreateMultiRedditActivity;
 import ml.docilealligator.infinityforreddit.activities.CustomThemeListingActivity;
 import ml.docilealligator.infinityforreddit.activities.CustomThemePreviewActivity;
@@ -35,6 +39,7 @@ import ml.docilealligator.infinityforreddit.activities.LoginActivity;
 import ml.docilealligator.infinityforreddit.activities.LoginChromeCustomTabActivity;
 import ml.docilealligator.infinityforreddit.activities.MainActivity;
 import ml.docilealligator.infinityforreddit.activities.ModMailActivity;
+import ml.docilealligator.infinityforreddit.activities.ModMailSingleConversationActivity;
 import ml.docilealligator.infinityforreddit.activities.NewFeaturesActivity;
 import ml.docilealligator.infinityforreddit.activities.OnboardingActivity;
 import ml.docilealligator.infinityforreddit.activities.PostFilterPreferenceActivity;
@@ -197,6 +202,7 @@ public interface AppComponent {
 
     void inject(ViewMultiRedditDetailActivity viewMultiRedditDetailActivity);
 
+    @OptIn(markerClass = UnstableApi.class)
     void inject(ViewVideoActivity viewVideoActivity);
 
     void inject(GesturesAndButtonsPreferenceFragment gesturesAndButtonsPreferenceFragment);
@@ -354,6 +360,10 @@ public interface AppComponent {
     void inject(NewFeaturesActivity newFeaturesActivity);
 
     void inject(ModMailActivity modMailActivity);
+
+    void inject(ModMailSingleConversationActivity modMailSingleConversationActivity);
+
+    void inject(CreateModMailConversationActivity createModMailConversationActivity);
 
     @Component.Factory
     interface Factory {

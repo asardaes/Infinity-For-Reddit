@@ -55,20 +55,22 @@ import com.bumptech.glide.request.RequestOptions
 import jp.wasabeef.glide.transformations.RoundedCornersTransformation
 import kotlinx.coroutines.launch
 import ml.docilealligator.infinityforreddit.state.ActionState
-import ml.docilealligator.infinityforreddit.state.ActionStateError
 import ml.docilealligator.infinityforreddit.state.DataLoadState
 import ml.docilealligator.infinityforreddit.Infinity
 import ml.docilealligator.infinityforreddit.R
+import ml.docilealligator.infinityforreddit.account.Account
 import ml.docilealligator.infinityforreddit.database.RedditDataRoomDatabase
 import ml.docilealligator.infinityforreddit.customtheme.CustomThemeWrapper
 import ml.docilealligator.infinityforreddit.customviews.compose.AppTheme
 import ml.docilealligator.infinityforreddit.customviews.compose.CustomLoadingIndicator
+import ml.docilealligator.infinityforreddit.customviews.compose.CustomScaffold
 import ml.docilealligator.infinityforreddit.customviews.compose.CustomTextField
 import ml.docilealligator.infinityforreddit.customviews.compose.LocalAppTheme
 import ml.docilealligator.infinityforreddit.customviews.compose.PrimaryIcon
 import ml.docilealligator.infinityforreddit.customviews.compose.PrimaryText
 import ml.docilealligator.infinityforreddit.customviews.compose.ThemedTopAppBar
 import ml.docilealligator.infinityforreddit.customviews.compose.ToolbarIcon
+import ml.docilealligator.infinityforreddit.error.AppError
 import ml.docilealligator.infinityforreddit.multireddit.ExpandedSubredditInMultiReddit
 import ml.docilealligator.infinityforreddit.multireddit.MultiReddit
 import ml.docilealligator.infinityforreddit.repositories.CopyMultiRedditActivityRepositoryImpl
@@ -81,6 +83,9 @@ import javax.inject.Named
 
 @OptIn(ExperimentalMaterial3Api::class)
 class CopyMultiRedditActivity : BaseActivity() {
+    @Inject
+    @Named("no_oauth")
+    lateinit var mRetrofit: Retrofit
     @Inject
     @Named("oauth")
     lateinit var mOauthRetrofit: Retrofit
@@ -124,7 +129,8 @@ class CopyMultiRedditActivity : BaseActivity() {
 
         copyMultiRedditActivityViewModel = ViewModelProvider.create(
             this,
-            provideFactory(multipath, CopyMultiRedditActivityRepositoryImpl(mOauthRetrofit, mRedditDataRoomDatabase, accessToken ?: ""))
+            provideFactory(multipath, CopyMultiRedditActivityRepositoryImpl(
+                if (Account.ANONYMOUS_ACCOUNT == accountName) mRetrofit else mOauthRetrofit, mRedditDataRoomDatabase, accessToken ?: ""))
         )[CopyMultiRedditActivityViewModel::class.java]
 
         copyMultiRedditActivityViewModel.fetchMultiRedditInfo()
@@ -150,10 +156,7 @@ class CopyMultiRedditActivity : BaseActivity() {
                         is ActionState.Error -> {
                             val error = (copyMultiRedditState as ActionState.Error).error
                             scope.launch {
-                                when (error) {
-                                    is ActionStateError.Message -> snackbarHostState.showSnackbar(error.message)
-                                    is ActionStateError.MessageRes -> snackbarHostState.showSnackbar(context.getString(error.resId))
-                                }
+                                snackbarHostState.showSnackbar(error.getFullErrorMessage(context, R.string.copy_multi_reddit_failed))
                             }
                         }
                         is ActionState.Idle -> {
@@ -169,6 +172,7 @@ class CopyMultiRedditActivity : BaseActivity() {
                                 val data = (copyMultiRedditState as ActionState.Success<*>).data
                                 if (data is MultiReddit) {
                                     putExtra(ViewMultiRedditDetailActivity.EXTRA_MULTIREDDIT_PATH, data.path)
+                                    putExtra(ViewMultiRedditDetailActivity.EXTRA_IS_ANONYMOUS_MULTIREDDIT, Account.ANONYMOUS_ACCOUNT == accountName)
                                 }
                             })
                             finish()
@@ -176,36 +180,31 @@ class CopyMultiRedditActivity : BaseActivity() {
                     }
                 }
 
-                Scaffold(
-                    topBar = {
-                        ThemedTopAppBar(
-                            titleStringResId = R.string.copy_multireddit_activity_label,
-                            isImmersiveInterfaceEnabled = isImmersiveInterfaceEnabled,
-                            scrollBehavior = scrollBehavior,
-                            windowInsetsController = windowInsetsController,
-                            actions = {
-                                IconButton(onClick = {
-                                    if (multiRedditState is DataLoadState.Success) {
-                                        copyMultiRedditActivityViewModel.copyMultiRedditInfo()
-                                    }
-                                }) {
-                                    ToolbarIcon(
-                                        drawableId = R.drawable.ic_check_circle_toolbar_24dp,
-                                        contentDescription = stringResource(R.string.action_copy_multi_reddit)
-                                    )
-                                }
-                            }
-                        ) {
-                            finish()
-                        }
-                    },
+                CustomScaffold(
                     modifier = Modifier
                         .fillMaxSize()
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .imePadding(),
+                    titleStringResId = R.string.copy_multireddit_activity_label,
+                    isImmersiveInterfaceEnabled = isImmersiveInterfaceEnabled,
+                    scrollBehavior = scrollBehavior,
+                    windowInsetsController = windowInsetsController,
                     snackbarHost = {
                         SnackbarHost(hostState = snackbarHostState)
                     },
+                    actions = {
+                        IconButton(onClick = {
+                            if (multiRedditState is DataLoadState.Success) {
+                                copyMultiRedditActivityViewModel.copyMultiRedditInfo()
+                            }
+                        }) {
+                            ToolbarIcon(
+                                drawableId = R.drawable.ic_check_circle_toolbar_24dp,
+                                contentDescription = stringResource(R.string.action_copy_multi_reddit)
+                            )
+                        }
+                    },
+                    triggerBackPress = this::triggerBackPress,
                     contentWindowInsets = if (isImmersiveInterfaceEnabled) WindowInsets.safeDrawing else WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
                 ) { innerPadding ->
                     when(multiRedditState) {
@@ -259,7 +258,8 @@ class CopyMultiRedditActivity : BaseActivity() {
                                             .padding(horizontal = 16.dp)
                                             .padding(top = 16.dp, bottom = 8.dp),
                                         value = name,
-                                        placeholder = stringResource(R.string.multi_reddit_name_hint)
+                                        placeholder = stringResource(R.string.multi_reddit_name_hint),
+                                        singleLine = true
                                     ) {
                                         copyMultiRedditActivityViewModel.setName(it)
                                     }
@@ -272,7 +272,8 @@ class CopyMultiRedditActivity : BaseActivity() {
                                             .padding(horizontal = 16.dp)
                                             .padding(top = 8.dp, bottom = 8.dp),
                                         value = description,
-                                        placeholder = stringResource(R.string.multi_reddit_description_hint)
+                                        placeholder = stringResource(R.string.multi_reddit_description_hint),
+                                        maxLines = 3
                                     ) {
                                         copyMultiRedditActivityViewModel.setDescription(it)
                                     }
